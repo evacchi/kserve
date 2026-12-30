@@ -4907,6 +4907,155 @@ spec:
 apiVersion: serving.kserve.io/v1alpha2
 kind: LLMInferenceServiceConfig
 metadata:
+  name: kserve-config-llm-precise-prefix-cache
+  namespace: kserve
+spec:
+  router:
+    scheduler:
+      config:
+        inline:
+          apiVersion: llm-d.ai/v1
+          kind: EndpointPickerConfig
+          plugins:
+          - type: single-profile-handler
+          - type: token-producer
+          - parameters:
+              indexerConfig:
+                kvBlockIndexConfig:
+                  enableMetrics: true
+              kvEventsConfig:
+                discoverPods: true
+                podDiscoveryConfig:
+                  socketPort: 5557
+                topicFilter: kv@
+            type: precise-prefix-cache-producer
+          - parameters:
+              prefixMatchInfoProducerName: precise-prefix-cache-producer
+            type: prefix-cache-scorer
+          - type: kv-cache-utilization-scorer
+          - type: queue-scorer
+          - parameters:
+              idleThreshold: 0
+              maxBusyScore: 0
+            type: active-request-scorer
+          - type: max-score-picker
+          schedulingProfiles:
+          - name: default
+            plugins:
+            - pluginRef: prefix-cache-scorer
+              weight: 3
+            - pluginRef: kv-cache-utilization-scorer
+              weight: 2
+            - pluginRef: queue-scorer
+              weight: 2
+            - pluginRef: active-request-scorer
+              weight: 3
+            - pluginRef: max-score-picker
+  template:
+    containers:
+    - env:
+      - name: POD_IP
+        valueFrom:
+          fieldRef:
+            fieldPath: status.podIP
+      - name: VLLM_ADDITIONAL_ARGS
+        value: --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://*:5557","topic":"kv@$(POD_IP)@{{
+          .Spec.Model.Name }}"}'
+      name: main
+---
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceServiceConfig
+metadata:
+  name: kserve-config-llm-precise-prefix-cache-pd
+  namespace: kserve
+spec:
+  prefill:
+    template:
+      containers:
+      - env:
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
+        - name: VLLM_ADDITIONAL_ARGS
+          value: --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://*:5557","topic":"kv@$(POD_IP)@{{
+            .Spec.Model.Name }}"}'
+        name: main
+  router:
+    scheduler:
+      config:
+        inline:
+          apiVersion: llm-d.ai/v1
+          kind: EndpointPickerConfig
+          plugins:
+          - type: always-disagg-pd-decider
+          - parameters:
+              deciders:
+                prefill: always-disagg-pd-decider
+            type: disagg-profile-handler
+          - type: prefill-filter
+          - type: decode-filter
+          - type: token-producer
+          - parameters:
+              indexerConfig:
+                kvBlockIndexConfig:
+                  enableMetrics: true
+              kvEventsConfig:
+                discoverPods: true
+                podDiscoveryConfig:
+                  socketPort: 5557
+                topicFilter: kv@
+            type: precise-prefix-cache-producer
+          - parameters:
+              prefixMatchInfoProducerName: precise-prefix-cache-producer
+            type: prefix-cache-scorer
+          - type: kv-cache-utilization-scorer
+          - type: queue-scorer
+          - parameters:
+              idleThreshold: 0
+              maxBusyScore: 0
+            type: active-request-scorer
+          - type: max-score-picker
+          schedulingProfiles:
+          - name: prefill
+            plugins:
+            - pluginRef: prefill-filter
+            - pluginRef: prefix-cache-scorer
+              weight: 3
+            - pluginRef: kv-cache-utilization-scorer
+              weight: 2
+            - pluginRef: queue-scorer
+              weight: 2
+            - pluginRef: active-request-scorer
+              weight: 3
+            - pluginRef: max-score-picker
+          - name: decode
+            plugins:
+            - pluginRef: decode-filter
+            - pluginRef: prefix-cache-scorer
+              weight: 3
+            - pluginRef: kv-cache-utilization-scorer
+              weight: 2
+            - pluginRef: queue-scorer
+              weight: 2
+            - pluginRef: active-request-scorer
+              weight: 3
+            - pluginRef: max-score-picker
+  template:
+    containers:
+    - env:
+      - name: POD_IP
+        valueFrom:
+          fieldRef:
+            fieldPath: status.podIP
+      - name: VLLM_ADDITIONAL_ARGS
+        value: --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://*:5557","topic":"kv@$(POD_IP)@{{
+          .Spec.Model.Name }}"}'
+      name: main
+---
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceServiceConfig
+metadata:
   annotations:
     internal.serving.kserve.io/kv-cache-shm-percent-of-cpu: "120"
   name: kserve-config-llm-prefill-template

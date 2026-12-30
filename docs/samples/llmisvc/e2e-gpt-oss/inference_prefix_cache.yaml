@@ -12,7 +12,7 @@ spec:
     scheduler: { }
     gateway: { }
   baseRefs:
-    - name: llmisvc-prefix-caching
+    - name: kserve-config-llm-precise-prefix-cache
   template:
     containers:
       - name: main

@@ -18,85 +18,34 @@ This example showcases how to configure the scheduler to track KV cache blocks a
 
 This example demonstrates precise prefix cache routing with cache block tracking.
 
-**Configuration:**
-
 - Model: Qwen2.5-7B-Instruct
-- Replicas: 2
-- GPU per replica: 1
-- Prefix caching algorithm: SHA256 CBOR 64-bit
-- Block size: 64 tokens
-- KV cache tracking: Enabled via ZMQ
+- Replicas: 2, one GPU each
+- `baseRefs`: `kserve-config-llm-precise-prefix-cache`
 
-**Key Features:**
-
-- **Prefix Cache Scorer**: Routes requests to endpoints with matching KV cache blocks (weight: 3)
-- **KV Cache Utilization Scorer**: Considers KV cache memory pressure per endpoint (weight: 2)
-- **Queue Scorer**: Balances load across endpoints based on queue depth (weight: 2)
-- **Active Request Scorer**: Prefers idle pods to spread prefix caches during cold starts, preventing all requests with a shared prefix from piling onto one endpoint (weight: 3)
-- **Cache Tracking Mode**: Real-time tracking of KV cache blocks using ZMQ events
-- **Block Size**: 64 tokens (configurable, must match between vLLM and scheduler)
-- **Hash Seed**: PYTHONHASHSEED=42 (must match across all components)
+For prefill/decode, use `kserve-config-llm-precise-prefix-cache-pd`.
 
 ## How It Works
 
 1. **Cache Event Publishing**: Each vLLM instance publishes KV cache events via ZMQ whenever cache blocks are created or evicted
 2. **Cache Tracking**: The scheduler maintains an index of which cache blocks are present on which endpoints
 3. **Request Routing**: When a request arrives, the scheduler:
-   - Computes the prefix hash using the same algorithm as vLLM
+   - Tokenizes the prompt through the tokenizer Service and hashes it into blocks
    - Queries the cache index to find endpoints with matching blocks
    - Scores endpoints based on cache hit potential, load, and idle status
    - Routes to the endpoint with the highest combined score
 
-## Scheduler Configuration
+## What the Preset Sets
 
-The example uses a custom scheduler configuration with the following plugins:
+- **vLLM**: `--kv-events-config`, through `VLLM_ADDITIONAL_ARGS`. Each pod publishes on port 5557.
+- **Scheduler**: `token-producer`, `precise-prefix-cache-producer` and `prefix-cache-scorer` (weight 3), next to scorers for KV cache utilization (2), queue depth (2) and active requests (3).
+- **Tokenizer**: KServe deploys it when the scheduler configuration has a `token-producer`. Scale it with `spec.router.scheduler.tokenizer.replicas`.
 
-- **single-profile-handler**: Single scheduling profile for all requests
-- **token-producer**: Tokenizes prompts via the standalone tokenizer Service (vLLM render over HTTP)
-- **precise-prefix-cache-producer**: Indexes real KV cache blocks via ZMQ events and produces prefix match info
-  - Block size: 64 tokens (must match vLLM `--block-size`)
-  - Hash seed: 42 (must match `PYTHONHASHSEED`)
-  - Metrics enabled with 60-second logging interval
-- **prefix-cache-scorer**: Scores endpoints based on prefix match info from the producer (weight: 3)
-- **kv-cache-utilization-scorer**: Considers KV cache memory pressure per endpoint
-- **queue-scorer**: Balances load across endpoints based on queue depth
-- **active-request-scorer**: Prefers idle pods (binary mode: idle pods score 1.0, busy pods score 0.0) to distribute prefix caches across endpoints during cold starts
-- **max-score-picker**: Selects endpoint with highest combined score
+## Customizing
 
-## vLLM Configuration
-
-Key vLLM settings for cache routing:
-
-```yaml
-VLLM_ADDITIONAL_ARGS:
-  - --prefix-caching-hash-algo sha256_cbor
-  - --block-size 64
-  - --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://...:5557","topic":"kv@${POD_IP}@..."}'
-
-PYTHONHASHSEED: "42"
-```
-
-## Important Parameters
-
-### Block Size
-
-The block size must match between vLLM and the scheduler. Common values:
-- Default: 16 tokens
-- This example: 64 tokens (better for longer sequences)
-- Larger blocks = fewer cache blocks, but less granular matching
-
-### Hash Seed
-
-`PYTHONHASHSEED` must be consistent across:
-- All vLLM pods
-- Scheduler configuration
-- Any tools computing cache hashes
-
-Mismatch will result in cache misses even for identical prefixes.
-
-### Cache Event Endpoint
-
-Each workload binds its own ZMQ socket, for example `tcp://*:5557`. The scheduler uses `discoverPods` and connects to each workload pod directly.
+- Pass vLLM flags through the container `args`. Setting `VLLM_ADDITIONAL_ARGS` replaces the preset's value, so the events stop unless you repeat `--kv-events-config`.
+- vLLM's `--block-size` and the producer's `tokenProcessorConfig.blockSizeTokens` (default 16) may differ, but one must divide the other.
+- The scheduler does not use vLLM's block hashes, so `PYTHONHASHSEED` and `--prefix-caching-hash-algo` do not affect routing.
+- Changing `spec.router.scheduler.config` replaces the preset's whole scheduler configuration.
 
 The older shared endpoint, `tcp://{{ ChildName .ObjectMeta.Name `-epp-service` }}:5557`, is rejected by llm-d-router v1.1.0 unless `allowUntrustedPublishers` is explicitly set. If you are upgrading from that mode, update the workload publisher and scheduler together.
 
@@ -147,7 +96,6 @@ Key metrics to monitor:
 
 ## Tuning Tips
 
-1. **Increase block size** for longer sequences to reduce index overhead
-2. **Adjust scorer weights** to prioritize cache hits over load balancing (or vice versa)
-3. **Enable detailed metrics** during testing to understand routing behavior
-4. **Monitor cache eviction** patterns to optimize cache size settings
+1. **Adjust scorer weights** to prioritize cache hits over load balancing (or vice versa)
+2. **Enable detailed metrics** during testing to understand routing behavior
+3. **Monitor cache eviction** patterns to optimize cache size settings

@@ -209,22 +209,7 @@ Clients should send the header `x-ai-eg-model: RedHatAI/gpt-oss-20b` when callin
 
 ## 8. Alternate configuration: Precise Prefix Cache Aware Routing
 
-For **precise prefix cache aware routing** (vLLM + EPP prefix indexer), use the dedicated config and inference service that enable KV cache events and the 3-plugin pipeline (token-producer, precise-prefix-cache-producer, prefix-cache-scorer). See [llm-d guide](https://llm-d.ai/docs/guide/Installation/precise-prefix-cache-aware) for an in-depth description.
-
-### 8.1 LLMInferenceServiceConfig with precise prefix cache aware routing
-
-```bash
-kubectl apply -f llmisvc_config_prefix_cache.yaml -n kserve-lab
-```
-
-This creates `llmisvc-prefix-caching`. It adds:
-
-- vLLM args: `--prefix-caching-hash-algo sha256_cbor`, `--block-size 64`, `--kv-events-config` (per-pod ZMQ discovery)
-- Router scheduler with `token-producer`, `precise-prefix-cache-producer`, `prefix-cache-scorer`, `queue-scorer`, `kv-cache-utilization-scorer`, and `active-request-scorer`
-- Standalone tokenizer deployment (auto-deployed from `token-producer` plugin presence)
-- Scheduler needs `hf-token` secret for tokenizer download (already created above)
-
-### 8.2 Switch Inference Service to precise prefix cache aware routing
+`inference_prefix_cache.yaml` selects the `kserve-config-llm-precise-prefix-cache` preset, which KServe ships, through `baseRefs`. The preset makes vLLM publish KV cache events and configures the scheduler to route on them. KServe deploys the tokenizer by itself. See the [precise prefix cache sample](../precise-prefix-kv-cache-routing/README.md) for details.
 
 Either:
 
@@ -377,7 +362,7 @@ Import in Grafana: **Dashboards** → **New** → **Import** → upload the JSON
 1. `kubectl apply -f llmisvc_config_default.yaml -n kserve-lab`
 1. `kubectl apply -f inference_default.yaml -n kserve-lab`
 1. `kubectl apply -f gateway.yaml -n kserve-lab` and `kubectl apply -f ai-gateway-route.yaml -n kserve-lab`
-1. (Alternative) Prefix caching: `llmisvc_config_prefix_cache.yaml` then `inference_prefix_cache.yaml`
+1. (Alternative) Prefix caching: `inference_prefix_cache.yaml`
 1. (Alternative) Prefill Decode Disaggregation: `inference_pd_disaggregation.yaml`
 1. (Optional) `service_monitor.yaml` for Prometheus
 1. (Optional) Import Grafana dashboards

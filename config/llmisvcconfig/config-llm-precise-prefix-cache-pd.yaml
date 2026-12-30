@@ -1,0 +1,99 @@
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceServiceConfig
+metadata:
+  name: kserve-config-llm-precise-prefix-cache-pd
+  namespace: kserve
+# Precise prefix cache-aware routing for prefill/decode. Opt in through spec.baseRefs.
+# Engines publish KV events, and the scheduler routes on the blocks they hold.
+spec:
+  template:
+    containers:
+      - name: main
+        env:
+          # Kubernetes expands $(POD_IP) below only when it is declared first.
+          - name: POD_IP
+            valueFrom:
+              fieldRef:
+                fieldPath: status.podIP
+          # Setting VLLM_ADDITIONAL_ARGS on the service replaces this value and stops
+          # the events. Pass other vLLM flags through the container args.
+          - name: VLLM_ADDITIONAL_ARGS
+            value: >-
+              --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://*:5557","topic":"kv@$(POD_IP)@{{ .Spec.Model.Name }}"}'
+  prefill:
+    template:
+      containers:
+        - name: main
+          env:
+            # Kubernetes expands $(POD_IP) below only when it is declared first.
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            # Setting VLLM_ADDITIONAL_ARGS on the service replaces this value and stops
+            # the events. Pass other vLLM flags through the container args.
+            - name: VLLM_ADDITIONAL_ARGS
+              value: >-
+                --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://*:5557","topic":"kv@$(POD_IP)@{{ .Spec.Model.Name }}"}'
+  router:
+    scheduler:
+      config:
+        inline:
+          apiVersion: llm-d.ai/v1
+          kind: EndpointPickerConfig
+          plugins:
+            - type: always-disagg-pd-decider
+            - type: disagg-profile-handler
+              parameters:
+                deciders:
+                  prefill: always-disagg-pd-decider
+            - type: prefill-filter
+            - type: decode-filter
+            - type: token-producer
+            - type: precise-prefix-cache-producer
+              parameters:
+                kvEventsConfig:
+                  topicFilter: "kv@"
+                  discoverPods: true
+                  podDiscoveryConfig:
+                    # The port of the engines' --kv-events-config endpoint.
+                    socketPort: 5557
+                indexerConfig:
+                  kvBlockIndexConfig:
+                    enableMetrics: true
+            - type: prefix-cache-scorer
+              parameters:
+                prefixMatchInfoProducerName: precise-prefix-cache-producer
+            - type: kv-cache-utilization-scorer
+            - type: queue-scorer
+            - type: active-request-scorer
+              parameters:
+                # Idle pods score 1 and busy ones 0, which spreads prefixes on a cold start.
+                idleThreshold: 0
+                maxBusyScore: 0
+            - type: max-score-picker
+          schedulingProfiles:
+            - name: prefill
+              plugins:
+                - pluginRef: prefill-filter
+                - pluginRef: prefix-cache-scorer
+                  weight: 3
+                - pluginRef: kv-cache-utilization-scorer
+                  weight: 2
+                - pluginRef: queue-scorer
+                  weight: 2
+                - pluginRef: active-request-scorer
+                  weight: 3
+                - pluginRef: max-score-picker
+            - name: decode
+              plugins:
+                - pluginRef: decode-filter
+                - pluginRef: prefix-cache-scorer
+                  weight: 3
+                - pluginRef: kv-cache-utilization-scorer
+                  weight: 2
+                - pluginRef: queue-scorer
+                  weight: 2
+                - pluginRef: active-request-scorer
+                  weight: 3
+                - pluginRef: max-score-picker

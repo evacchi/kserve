@@ -7,6 +7,8 @@ resources:
   - config-llm-decode-template.yaml
   - config-llm-decode-worker-data-parallel.yaml
   - config-llm-decode-worker-data-parallel-multi-port.yaml
+  - config-llm-precise-prefix-cache.yaml
+  - config-llm-precise-prefix-cache-pd.yaml
   - config-llm-prefill-template.yaml
   - config-llm-prefill-worker-data-parallel.yaml
   - config-llm-prefill-worker-data-parallel-multi-port.yaml

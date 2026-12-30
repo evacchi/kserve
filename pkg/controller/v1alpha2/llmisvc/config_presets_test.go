@@ -999,6 +999,9 @@ func vllmLaunchRunner(t *testing.T) func(t *testing.T, container *corev1.Contain
 		argv = append(argv, args...)
 		cmd := exec.CommandContext(t.Context(), bashPath, argv...) // #nosec G204 -- repository preset and fixed test input, not user data
 		cmd.Env = []string{"PATH=" + stubDir + ":/usr/bin:/bin", "VLLM_API_SERVER_COUNT=8", "DP_ADDRESS=127.0.0.1", "START_RANK=0"}
+		if extra, ok := utils.GetEnvVarValue(container.Env, "VLLM_ADDITIONAL_ARGS"); ok {
+			cmd.Env = append(cmd.Env, "VLLM_ADDITIONAL_ARGS="+extra)
+		}
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("launch command failed: %v\n%s", err, out)

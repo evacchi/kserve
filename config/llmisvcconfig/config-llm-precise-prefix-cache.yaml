@@ -1,47 +1,25 @@
----
 apiVersion: serving.kserve.io/v1alpha2
 kind: LLMInferenceServiceConfig
 metadata:
-  name: llmisvc-prefix-caching
+  name: kserve-config-llm-precise-prefix-cache
+  namespace: kserve
+# Precise prefix cache-aware routing. Opt in through spec.baseRefs.
+# Engines publish KV events, and the scheduler routes on the blocks they hold.
 spec:
   template:
     containers:
-      - image: vllm/vllm-openai:v0.34.0
-        name: main
-        command: ["/bin/sh", "-c"]
-        args:
-          - >
-            vllm serve /mnt/models
-            --served-model-name "{{ .Spec.Model.Name }}"
-            --port 8000
-            --disable-access-log-for-endpoints /health,/metrics,/ping
-            --prefix-caching-hash-algo sha256_cbor
-            --block-size 64
-            --kv-events-config "$KV_EVENTS_CONFIG"
-            $VLLM_ADDITIONAL_ARGS
+      - name: main
         env:
+          # Kubernetes expands $(POD_IP) below only when it is declared first.
           - name: POD_IP
             valueFrom:
               fieldRef:
                 fieldPath: status.podIP
-          - name: KV_EVENTS_CONFIG
-            value: |
-              {
-                "enable_kv_cache_events": true,
-                "publisher": "zmq",
-                "endpoint": "tcp://*:5557",
-                "topic": "kv@$(POD_IP)@{{ .Spec.Model.Name }}"
-              }
-          - name: PYTHONHASHSEED
-            value: "42"
-        securityContext:
-          runAsNonRoot: true
-          runAsUser: 2000
-        livenessProbe:
-          initialDelaySeconds: 1200
-        readinessProbe:
-          initialDelaySeconds: 10
-          periodSeconds: 10
+          # Setting VLLM_ADDITIONAL_ARGS on the service replaces this value and stops
+          # the events. Pass other vLLM flags through the container args.
+          - name: VLLM_ADDITIONAL_ARGS
+            value: >-
+              --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://*:5557","topic":"kv@$(POD_IP)@{{ .Spec.Model.Name }}"}'
   router:
     scheduler:
       config:
@@ -53,14 +31,15 @@ spec:
             - type: token-producer
             - type: precise-prefix-cache-producer
               parameters:
-                tokenProcessorConfig:
-                  blockSize: 64          # Must match vLLM --block-size
                 kvEventsConfig:
                   topicFilter: "kv@"
                   discoverPods: true
+                  podDiscoveryConfig:
+                    # The port of the engines' --kv-events-config endpoint.
+                    socketPort: 5557
                 indexerConfig:
                   kvBlockIndexConfig:
-                    enableMetrics: true   # Enable Prometheus metrics for KV cache index
+                    enableMetrics: true
             - type: prefix-cache-scorer
               parameters:
                 prefixMatchInfoProducerName: precise-prefix-cache-producer
@@ -68,8 +47,9 @@ spec:
             - type: queue-scorer
             - type: active-request-scorer
               parameters:
-                idleThreshold: 0        # Pods with ≤0 requests are idle
-                maxBusyScore: 0         # Busy pods score 0, idle pods score 1.0
+                # Idle pods score 1 and busy ones 0, which spreads prefixes on a cold start.
+                idleThreshold: 0
+                maxBusyScore: 0
             - type: max-score-picker
           schedulingProfiles:
             - name: default

@@ -38,6 +38,7 @@ import (
 	. "github.com/kserve/kserve/pkg/controller/v1alpha2/llmisvc/fixture"
 	"github.com/kserve/kserve/pkg/credentials"
 	. "github.com/kserve/kserve/pkg/testing"
+	"github.com/kserve/kserve/pkg/utils"
 )
 
 var _ = Describe("LLMInferenceService Controller — Standalone Tokenizer", func() {
@@ -326,6 +327,49 @@ schedulingProfiles:
 				g.Expect(configText).To(ContainSubstring("token-producer"))
 				g.Expect(configText).To(ContainSubstring(kmeta.ChildName(svcName, "-tokenizer")))
 				return nil
+			}).WithContext(ctx).Should(Succeed())
+		})
+
+		It("should deploy precise routing from the shipped preset", func(ctx SpecContext) {
+			svcName := "test-llm-precise-preset"
+			testNs := NewTestNamespace(ctx, envTest)
+
+			llmSvc := LLMInferenceService(svcName,
+				InNamespace[*v1alpha2.LLMInferenceService](testNs.Name),
+				WithModelURI("hf://facebook/opt-125m"),
+				WithManagedRoute(),
+				WithManagedGateway(),
+				WithManagedScheduler(),
+				WithBaseRefs(corev1.LocalObjectReference{Name: "kserve-config-llm-precise-prefix-cache"}),
+			)
+
+			Expect(envTest.Create(ctx, llmSvc)).To(Succeed())
+			defer func() {
+				testNs.DeleteAndWait(ctx, llmSvc)
+			}()
+
+			deployment := func(g Gomega, ctx context.Context, suffix string) *appsv1.Deployment {
+				d := &appsv1.Deployment{}
+				g.Expect(envTest.Get(ctx, types.NamespacedName{
+					Name:      kmeta.ChildName(svcName, suffix),
+					Namespace: testNs.Name,
+				}, d)).To(Succeed())
+				return d
+			}
+
+			Eventually(func(g Gomega, ctx context.Context) {
+				deployment(g, ctx, "-tokenizer")
+
+				configText, found := getSchedulerConfigText(deployment(g, ctx, "-kserve-router-scheduler"))
+				g.Expect(found).To(BeTrue())
+				g.Expect(configText).To(ContainSubstring("precise-prefix-cache-producer"))
+				g.Expect(configText).NotTo(ContainSubstring("approx-prefix-cache-producer"))
+				g.Expect(configText).To(ContainSubstring(kmeta.ChildName(svcName, "-tokenizer")))
+
+				engine := utils.GetContainerWithName(&deployment(g, ctx, "-kserve").Spec.Template.Spec, "main")
+				g.Expect(engine).NotTo(BeNil())
+				args, _ := utils.GetEnvVarValue(engine.Env, "VLLM_ADDITIONAL_ARGS")
+				g.Expect(args).To(ContainSubstring("--kv-events-config"))
 			}).WithContext(ctx).Should(Succeed())
 		})
 

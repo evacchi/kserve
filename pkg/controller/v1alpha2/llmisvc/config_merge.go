@@ -79,6 +79,9 @@ const (
 	configRouterSchedulerModalityEPPConfigNameSuffix  = "config-llm-scheduler-eppconfig-modality"   // load-only EPPConfig for omni TTS/TTI
 	configRouterRouteNameSuffix                       = "config-llm-router-route"
 	configTokenizerNameSuffix                         = "config-llm-tokenizer" // #nosec G101
+	// Precise prefix cache-aware routing: engine KV events and EPPConfig
+	configPrecisePrefixCacheNameSuffix   = "config-llm-precise-prefix-cache"
+	configPrecisePrefixCachePDNameSuffix = "config-llm-precise-prefix-cache-pd"
 	// Tracing configurations
 	configTracingNameSuffix = "config-llm-tracing"
 )
@@ -138,6 +141,8 @@ var WellKnownDefaultConfigs = sets.New[string](
 var WellKnownBaseRefConfigs = sets.New[string](
 	configPrefix+configDecodeWorkerDataParallelMultiPortNameSuffix,
 	configPrefix+configPrefillWorkerDataParallelMultiPortNameSuffix,
+	configPrefix+configPrecisePrefixCacheNameSuffix,
+	configPrefix+configPrecisePrefixCachePDNameSuffix,
 )
 
 // routerPresetMinVersion is the minimum llm-d-router version that supports
