@@ -26,6 +26,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/retry"
@@ -374,6 +375,13 @@ schedulingProfiles:
 				current := &v1alpha2.LLMInferenceService{}
 				g.Expect(envTest.Get(ctx, client.ObjectKeyFromObject(llmSvc), current)).To(Succeed())
 				g.Expect(current).To(HaveCondition(string(v1alpha2.PreciseRoutingParametersValid), "True"))
+
+				rewrites := &unstructured.UnstructuredList{}
+				rewrites.SetAPIVersion("llm-d.ai/v1alpha2")
+				rewrites.SetKind("InferenceModelRewriteList")
+				g.Expect(envTest.List(ctx, rewrites, client.InNamespace(testNs.Name))).To(Succeed())
+				g.Expect(rewrites.Items).To(HaveLen(1))
+				g.Expect(&rewrites.Items[0]).To(BeOwnedBy(llmSvc))
 			}).WithContext(ctx).Should(Succeed())
 		})
 
