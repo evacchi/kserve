@@ -1032,6 +1032,10 @@ func TestLLMInferenceServiceConversion_PreservesTokenizer(t *testing.T) {
 				},
 			},
 		},
+		{
+			name:      "tokenizer with replicas",
+			tokenizer: &TokenizerSpec{Replicas: ptr.To(int32(3))},
+		},
 	}
 
 	for _, tt := range tests {
@@ -1062,6 +1066,7 @@ func TestLLMInferenceServiceConversion_PreservesTokenizer(t *testing.T) {
 			require.NotNil(t, dst.Spec.Router.Scheduler)
 			require.NotNil(t, dst.Spec.Router.Scheduler.Tokenizer,
 				"Scheduler.Tokenizer must not be lost during conversion to v1alpha2")
+			assert.Equal(t, tt.tokenizer.Replicas, dst.Spec.Router.Scheduler.Tokenizer.Replicas)
 
 			if tt.tokenizer.Template != nil {
 				require.NotNil(t, dst.Spec.Router.Scheduler.Tokenizer.Template)
@@ -1078,6 +1083,7 @@ func TestLLMInferenceServiceConversion_PreservesTokenizer(t *testing.T) {
 			require.NotNil(t, restored.Spec.Router.Scheduler)
 			require.NotNil(t, restored.Spec.Router.Scheduler.Tokenizer,
 				"Scheduler.Tokenizer must not be lost during round-trip")
+			assert.Equal(t, tt.tokenizer.Replicas, restored.Spec.Router.Scheduler.Tokenizer.Replicas)
 
 			if tt.tokenizer.Template != nil {
 				require.NotNil(t, restored.Spec.Router.Scheduler.Tokenizer.Template)

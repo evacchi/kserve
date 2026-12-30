@@ -648,6 +648,7 @@ func convertRouterSpecToV1Alpha2(src *RouterSpec) *v1alpha2.RouterSpec {
 		}
 		if src.Scheduler.Tokenizer != nil {
 			dst.Scheduler.Tokenizer = &v1alpha2.TokenizerSpec{
+				Replicas: src.Scheduler.Tokenizer.Replicas,
 				Template: src.Scheduler.Tokenizer.Template,
 			}
 		}
@@ -739,6 +740,7 @@ func convertRouterSpecFromV1Alpha2(src *v1alpha2.RouterSpec) *RouterSpec {
 		}
 		if src.Scheduler.Tokenizer != nil {
 			dst.Scheduler.Tokenizer = &TokenizerSpec{
+				Replicas: src.Scheduler.Tokenizer.Replicas,
 				Template: src.Scheduler.Tokenizer.Template,
 			}
 		}

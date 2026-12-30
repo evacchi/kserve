@@ -31,6 +31,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/utils/ptr"
 	"knative.dev/pkg/kmeta"
 	"knative.dev/pkg/network"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -46,6 +47,7 @@ const (
 	tokenizerDeploymentContainerName = "main"
 	tokenizerServicePort             = 8000
 	tokenizerPortName                = "render-http"
+	defaultTokenizerReplicas         = int32(1)
 	imagePullConfigVersionEnvVar     = "KSERVE_PULL_SECRETS_CONFIG_VERSION"
 )
 
@@ -197,9 +199,17 @@ func (r *LLMISVCReconciler) reconcileTokenizerService(ctx context.Context, llmSv
 	return Reconcile(ctx, r, llmSvc, &corev1.Service{}, expected, semanticServiceIsEqual)
 }
 
+func tokenizerReplicas(spec v1alpha2.LLMInferenceServiceSpec) *int32 {
+	if spec.Router == nil || spec.Router.Scheduler == nil ||
+		spec.Router.Scheduler.Tokenizer == nil || spec.Router.Scheduler.Tokenizer.Replicas == nil {
+		return ptr.To(defaultTokenizerReplicas)
+	}
+
+	return spec.Router.Scheduler.Tokenizer.Replicas
+}
+
 func (r *LLMISVCReconciler) expectedTokenizerDeployment(ctx context.Context, llmSvc *v1alpha2.LLMInferenceService) (*appsv1.Deployment, error) {
 	labels := TokenizerLabels(llmSvc)
-	replicas := int32(1)
 
 	d := &appsv1.Deployment{
 		ObjectMeta: metav1.ObjectMeta{
@@ -211,7 +221,7 @@ func (r *LLMISVCReconciler) expectedTokenizerDeployment(ctx context.Context, llm
 			Labels: labels,
 		},
 		Spec: appsv1.DeploymentSpec{
-			Replicas: &replicas,
+			Replicas: tokenizerReplicas(llmSvc.Spec),
 			// The tokenizer takes no user-supplied labels, so its selector is the
 			// identity labels alone.
 			Selector: &metav1.LabelSelector{

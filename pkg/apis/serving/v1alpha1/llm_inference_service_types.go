@@ -529,6 +529,11 @@ type SchedulerSpec struct {
 
 // TokenizerSpec configures a standalone tokenizer deployment.
 type TokenizerSpec struct {
+	// Replicas is the number of tokenizer pods. Defaults to 1.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	Replicas *int32 `json:"replicas,omitempty"`
+
 	// Template for the tokenizer pod spec. This is merged on top of the
 	// well-known tokenizer config defaults (vLLM render container).
 	// +optional

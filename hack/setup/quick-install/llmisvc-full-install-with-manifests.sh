@@ -23073,6 +23073,10 @@ spec:
                         type: object
                       tokenizer:
                         properties:
+                          replicas:
+                            format: int32
+                            minimum: 1
+                            type: integer
                           template:
                             properties:
                               activeDeadlineSeconds:
@@ -48897,6 +48901,10 @@ spec:
                         type: object
                       tokenizer:
                         properties:
+                          replicas:
+                            format: int32
+                            minimum: 1
+                            type: integer
                           template:
                             properties:
                               activeDeadlineSeconds:
@@ -75413,6 +75421,10 @@ spec:
                         type: object
                       tokenizer:
                         properties:
+                          replicas:
+                            format: int32
+                            minimum: 1
+                            type: integer
                           template:
                             properties:
                               activeDeadlineSeconds:
@@ -102275,6 +102287,10 @@ spec:
                         type: object
                       tokenizer:
                         properties:
+                          replicas:
+                            format: int32
+                            minimum: 1
+                            type: integer
                           template:
                             properties:
                               activeDeadlineSeconds:

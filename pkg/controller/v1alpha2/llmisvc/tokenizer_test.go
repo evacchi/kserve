@@ -659,6 +659,35 @@ plugins:
 	}
 }
 
+func TestExpectedTokenizerDeploymentReplicas(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		replicas *int32
+		want     int32
+	}{
+		{name: "defaults to one", want: 1},
+		{name: "follows the spec", replicas: ptr.To(int32(3)), want: 3},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			g := NewGomegaWithT(t)
+			r := disaggTestReconciler(t)
+			g.Expect(r.Create(t.Context(), roleTestInferenceServiceConfigMap())).To(Succeed())
+			svc := disaggTestService(t)
+			svc.Spec.Router = &v1alpha2.RouterSpec{Scheduler: &v1alpha2.SchedulerSpec{
+				Tokenizer: &v1alpha2.TokenizerSpec{
+					Replicas: tt.replicas,
+					Template: &corev1.PodSpec{Containers: []corev1.Container{{Name: "main"}}},
+				},
+			}}
+
+			d, err := r.expectedTokenizerDeployment(t.Context(), svc)
+
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(d.Spec.Replicas).To(HaveValue(Equal(tt.want)))
+		})
+	}
+}
+
 func TestExpectedTokenizerDeploymentTracing(t *testing.T) {
 	tracingSpec := &v1alpha2.TracingSpec{
 		ExporterEndpoint: ptr.To("http://collector:4317"), Sampler: ptr.To("always_on"),
