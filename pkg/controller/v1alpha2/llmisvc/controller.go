@@ -364,6 +364,8 @@ func (r *LLMISVCReconciler) reconcile(ctx context.Context, llmSvc *v1alpha2.LLMI
 	// We are only writing to status, so we can safely use the original object.
 	llmSvc.Spec = baseCfg.Spec
 
+	markPreciseRoutingParameters(llmSvc)
+
 	if migrated := migrateLegacyPoolGroup(&llmSvc.Spec); len(migrated) > 0 {
 		logger.Info("Rewrote deprecated InferencePool API group in --pool-group",
 			"from", constants.InferencePoolV1Alpha2APIGroupName, "to", constants.InferencePoolV1APIGroupName, "templates", migrated)
@@ -513,7 +515,7 @@ func llmInferenceServiceReadinessFalse(status v1alpha2.LLMInferenceServiceStatus
 // apply while the service keeps serving. They can't be filtered by severity,
 // since every sub-condition outside the Ready condition set gets Info severity,
 // including the ones that do roll up into Ready.
-var readyIndependentConditions = []apis.ConditionType{v1alpha2.GroupReady, v1alpha2.PerModelPathsDropped, v1alpha2.DisaggregatedSetUsed}
+var readyIndependentConditions = []apis.ConditionType{v1alpha2.GroupReady, v1alpha2.PerModelPathsDropped, v1alpha2.DisaggregatedSetUsed, v1alpha2.PreciseRoutingParametersValid}
 
 // GetFailConditions returns a comma-separated list of sub-condition Types whose Status is False.
 // The top-level apis.ConditionReady is intentionally excluded because it is the aggregate that

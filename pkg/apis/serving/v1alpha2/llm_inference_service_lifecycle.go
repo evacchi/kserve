@@ -164,7 +164,18 @@ const (
 	// Independent of the Ready rollup - the current workloads keep serving.
 	// Only present when the backend is requested; absent means not requested.
 	DisaggregatedSetUsed apis.ConditionType = "DisaggregatedSetUsed"
+
+	// PreciseRoutingParametersValid is False, with reason ParameterMismatch,
+	// when engines, tokenizer and EndpointPickerConfig disagree on a setting
+	// that precise prefix cache-aware routing needs in common.
+	// Independent of the Ready rollup - requests are served, but the scheduler
+	// misses prefixes that are cached.
+	// Only present when the EndpointPickerConfig has a precise prefix cache plugin.
+	PreciseRoutingParametersValid apis.ConditionType = "PreciseRoutingParametersValid"
 )
+
+// ParameterMismatchReason is the reason of a False PreciseRoutingParametersValid.
+const ParameterMismatchReason = "ParameterMismatch"
 
 const (
 	// ModelExpressReady is True when ModelExpress is configured into the engine
@@ -478,6 +489,18 @@ func (in *LLMInferenceService) MarkDisaggregatedSetNotUsed(reason, messageFormat
 
 func (in *LLMInferenceService) MarkDisaggregatedSetUsedUnset() {
 	_ = in.GetConditionSet().Manage(in.GetStatus()).ClearCondition(DisaggregatedSetUsed)
+}
+
+func (in *LLMInferenceService) MarkPreciseRoutingParametersValid() {
+	in.GetConditionSet().Manage(in.GetStatus()).MarkTrue(PreciseRoutingParametersValid)
+}
+
+func (in *LLMInferenceService) MarkPreciseRoutingParametersInvalid(reason, messageFormat string, messageA ...interface{}) {
+	in.GetConditionSet().Manage(in.GetStatus()).MarkFalse(PreciseRoutingParametersValid, reason, messageFormat, messageA...)
+}
+
+func (in *LLMInferenceService) MarkPreciseRoutingParametersUnset() {
+	_ = in.GetConditionSet().Manage(in.GetStatus()).ClearCondition(PreciseRoutingParametersValid)
 }
 
 func (in *LLMInferenceService) DetermineRouterReadiness() {

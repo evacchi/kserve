@@ -370,6 +370,10 @@ schedulingProfiles:
 				g.Expect(engine).NotTo(BeNil())
 				args, _ := utils.GetEnvVarValue(engine.Env, "VLLM_ADDITIONAL_ARGS")
 				g.Expect(args).To(ContainSubstring("--kv-events-config"))
+
+				current := &v1alpha2.LLMInferenceService{}
+				g.Expect(envTest.Get(ctx, client.ObjectKeyFromObject(llmSvc), current)).To(Succeed())
+				g.Expect(current).To(HaveCondition(string(v1alpha2.PreciseRoutingParametersValid), "True"))
 			}).WithContext(ctx).Should(Succeed())
 		})
 
