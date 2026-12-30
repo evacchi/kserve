@@ -1665,6 +1665,20 @@ LLMINFERENCESERVICE_CONFIGS = {
             },
         },
     },
+    # The shipped tokenizer runs the shipped engines' vLLM. The CPU engine here
+    # may run another release, which PreciseRoutingParametersValid reports.
+    "tokenizer-engine-release": {
+        "router": {
+            "scheduler": {
+                "tokenizer": {
+                    "replicas": 2,
+                    "template": {
+                        "containers": [{"name": "main", "image": VLLM_CPU_IMAGE}],
+                    },
+                },
+            },
+        },
+    },
     "scaling-direct-keda": {
         "scaling": {
             "minReplicas": 1,
